@@ -3,6 +3,7 @@
 ### BattleField
 
 * 战斗逻辑的核心类，包含管理所有英雄，敌人，技能等view model和关卡数据，关卡逻辑的功能
+* 和其他界面的交互，例如升级英雄，释放技能，买活等都是通过发送或者监听事件（EVENT）来实现的
 * 精灵层级和继承关系（从右向左）
 ![关系图](http://h5.yoedge.com/BattleField.png)
 
@@ -71,8 +72,32 @@
 * Loot首先根据掉落的内容生成（Loot.generateLoots）一系列的动画精灵（lootSprites），然后需要手动添加这些精灵到战斗场景中
 * Loot根据展现效果分成两大类，金币（gold）和其他资源，金币根据4个图形等级10个数量等级生成若干精灵
 
-# 初始化
+# 初始化流程（仅一次）
 
+1. 构造英雄容器（heroUnits）和敌人容器（enemyUnits），背景精灵，绑定相关事件
+2. 读取gfx/HookGame/alpha.ccs的BattleLayer中的sprites这个容器内的控件（hero1-7，enemy1-7，hero_center，enemy_center）位置信息
+3. 根据存档（PlayerData）中的关卡信息初始化战斗（initBattle）
+4. 根据关卡信息（bg属性）加载对应的背景图片资源（loadStageBackground）
+5. 根据存档中的英雄模型Hero数据创建HeroUnit并且加入到英雄容器和战斗场景中（addHeroIntoBattle）
 
+# 战斗流程
 
-# 流程
+1. 根据关卡信息初始化当前战斗的敌人数据，如果是普通关卡，按照配置数据随机生成若干敌人数据，如果是Boss关卡，则直接读取Boss数据生成敌人
+2. 根据敌人数据创建敌人模型Enemy数据创建EnemUnit并且加入到敌人容器和战斗场景中（addEnemyIntoBattle）
+3. 更新敌人容器中敌人的总血量并且更新总血条
+4. 发一个EVENT.BATTLE_START事件提醒顶部的面板更新数据，例如关卡序号，boss战斗按钮等
+5. 敌人被添加进战斗的时候，并不能直接被getAllLived获取到，只有在所有的动画都播放完毕后，设置ready为true才可以
+6. 每当一个EnemyUnit死亡的时候会调用battle的onEnemyDead，如果所有的敌人都被消灭，则判定战斗胜利，调用onBattleWin
+7. Boss关卡胜利后，会更新关卡数据；非Boss关卡胜利则累计存档中的stage_battle_num值，进入下一关，直到符合进入Boss关卡的条件（couldFightBossBattle）
+8. 当符合条件之后，也可以通过点击顶部面板中的按钮来随时进入和退出Boss战斗
+9. 延迟一秒后，重新开始战斗流程
+
+# 其他
+
+### 解锁英雄
+
+如果通过英雄和技能面板解锁了新的英雄（从0级升级到1级），会发送一个EVENT.HERO_UPGRADE，判断英雄等级，并且根据id调用addHeroIntoBattle
+
+### 发动技能
+
+通过面板或者小精灵宝箱（ChestUnit）释放技能，会发送一个EVENT.CAST_SKILL，根据event.getUserData获取到skill对象创建一个ActiveSkill对象并且调用cast
